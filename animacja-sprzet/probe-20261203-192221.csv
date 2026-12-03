@@ -1,0 +1,2 @@
+t,cpu_total_pct,chrome_cores,ffmpeg_cores,node_cores,python_cores,gpu_busy_pct,ram_used_gb
+2,13,0.00,0.00,0.00,0.00,,0.62
