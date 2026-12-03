@@ -10,7 +10,7 @@ Data: 2026-12-03. Punkt odniesienia: Steam Deck (Zen 2 4C/8T, RDNA2 8 CU, 16 GB 
 
 ## 0. Rekomendacja końcowa
 
-Kup **desktop na Ryzen 9 9950X z 64 GB DDR5, Radeonem RX 9060 XT 16 GB i dwoma dyskami NVMe Gen4 (2 TB + 4 TB)**, z Linuksem (Fedora 43 albo Ubuntu 26.04) i VS Code instalowanym natywnie (nie z Flatpaka). Łącznie ok. **15 700 zł**.
+Kup **desktop na Ryzen 9 9950X z 64 GB DDR5, Radeonem RX 9060 XT 16 GB i dwoma dyskami NVMe Gen4 (2 TB + 4 TB)**, z **Ubuntu 26.04 LTS** (ffmpeg 8.0, Mesa 26, jądro 7.0; alternatywa: Fedora 44) i VS Code instalowanym natywnie (nie z Flatpaka). Łącznie ok. **15 700 zł**.
 
 Twój pipeline najbardziej potrzebuje wielu szybkich rdzeni x86 z szerokim SIMD dla workerów (Chromium + x264) i dla tora Python. 9950X daje ok. **9,8× więcej mocy wielowątkowej niż Deck** i **2,3× szybszy pojedynczy rdzeń** przy cenie ok. 2 100 zł.
 
@@ -212,7 +212,7 @@ W pionie 4K daje 2160×3840, więc podgląd 1080×1920 mieści się w skali 2× 
 Render trzyma CPU w 100% przez minuty lub godziny.
 
 - 9950X fabrycznie bierze do ok. 200 W (PPT).
-- W domu ustaw w BIOS **Eco Mode (105 W TDP / 142 W PPT)**. Spadek wydajności sprawdzam w sekcji 6.1.
+- W domu ustaw w BIOS **Eco Mode (105 W TDP / 142 W PPT)**. Spadek wydajności wielowątkowej to według słabych źródeł ok. 7–12% ([Vivid Repairs](https://www.vividrepairs.co.uk/amd-ryzen-9-9950x-review-uk-2026); nie znalazłem testu Phoronix ani Tom's HW). Przy 65 W spadek wynosi już ok. 37% ([Club386](https://club386.com/heres-what-happens-when-you-run-an-amd-ryzen-9-9950x-at-65w)). Phoronix zmierzył fabrycznego 9950X: średnio 137 W, szczyt 201 W ([Ź](https://www.phoronix.com/review/amd-ryzen-9950x-9900x/15)).
 - Z NH-D15 G2 w Fractal North zestaw będzie cichy, a desktop nie traci taktowania przy długim obciążeniu (w przeciwieństwie do laptopa i Decka).
 
 ---
@@ -251,11 +251,11 @@ Render trzyma CPU w 100% przez minuty lub godziny.
 |---|---|---|
 | **a) Jedno kodowanie zamiast dwóch:** workery kodują od razu `slow -crf 19`, segmenty łączysz bez rekompresji, a `mux.sh` zajmuje się tylko dźwiękiem | usuwa cały mux wideo: **−35–60 s** na Story2 (na Decku −4–6 min); workery wolniejsze o ok. 5% [P: slow crf19 = 87 vs 77 ms] | segmenty muszą zaczynać się klatką kluczową (już muszą, skoro dziś łączysz bez rekompresji) |
 | b) Pośredni zapis `veryfast` zamiast `medium` (CRF 14) | x264 w workerach **−47% CPU** [P] → obraz ok. −15% | pośredni plik i tak jest kodowany drugi raz, więc strata jakości jest pomijalna przy CRF 14; sprawdź wzrokowo |
-| c) Kodowanie sprzętowe końcowe (VAAPI HEVC/AV1 na RX 9060 XT) | mux z 35–60 s do ok. 10–20 s [S] | przy tej samej przepływności jakość niższa niż x264 slow; trzeba podnieść bitrate. Dla YouTube (który i tak kompresuje ponownie) zwykle akceptowalne. Potrzebny test VMAF. |
-| d) Whisper: `cpu_threads=16` + `BatchedInferencePipeline` | 3,5 min → **25–45 s** na CPU | domyślnie faster-whisper używa 4 wątków |
+| c) Kodowanie sprzętowe końcowe (VAAPI **HEVC/AV1** na RX 9060 XT; H.264 przez VAAPI na RDNA4 niepotwierdzone, sekcja 7.2) | mux z 35–60 s do ok. 10–20 s [S] | przy tej samej przepływności jakość niższa niż x264 slow; trzeba podnieść bitrate. Dla YouTube (który i tak kompresuje ponownie) zwykle akceptowalne. Potrzebny test VMAF. |
+| d) Whisper: `cpu_threads=16` (albo bez zmiany kodu: `OMP_NUM_THREADS=16`) + `BatchedInferencePipeline` | 3,5 min → ok. 40–60 s z samymi wątkami, **25–45 s** z batched | domyślnie faster-whisper używa 4 wątków; batched włącza VAD |
 | e) `still.mjs` przez ciągle uruchomioną przeglądarkę (np. w serwerze :4711) | **< 100 ms** od zlecenia do JPEG | jeden długo żyjący proces |
 | f) Miks audio równolegle (ścieżki w osobnych procesach) | 7 min → < 1 min [S] | zależy od struktury kodu |
-| g) Whisper na GPU (CUDA) | do ok. 5–10 s [S z README: large-v2 int8 batched 16 s na 3070 Ti] | tylko NVIDIA; cel ≤ 1 min osiągasz bez tego |
+| g) Whisper na GPU | do ok. 5–10 s [S z README: large-v2 int8 batched 16 s na 3070 Ti] | NVIDIA (CUDA): pewne. AMD: CTranslate2 ≥ 4.7 ma ROCm i jest kompilowane dla gfx1200 (RX 9060 XT), ale dokumentacja wymienia tylko RDNA2/3, a koła nie ma na PyPI → eksperyment. Cel ≤ 1 min osiągasz bez GPU. |
 
 ---
 
@@ -283,7 +283,25 @@ Render trzyma CPU w 100% przez minuty lub godziny.
 
 ### 7.2 Ryzyka
 
-*(sekcja uzupełniana – patrz niżej)*
+| Obszar | Stan (2026-12-03) | Ryzyko | Co zrobić |
+|---|---|---|---|
+| **ffmpeg ≥ 7** | Ubuntu 24.04: 6.1 (za stary). **Ubuntu 26.04: 8.0.1** (universe). Fedora 43: 7.1.5. Fedora 44: 8.1.x. Statyczne buildy BtbN (wariant gpl zawiera libx264): n8.1, n9.1, bez 7.x. [Ź [Ubuntu](https://packages.ubuntu.com/resolute/ffmpeg), [Fedora](https://packages.fedoraproject.org/pkgs/ffmpeg/ffmpeg-free/index.html), [BtbN](https://raw.githubusercontent.com/BtbN/FFmpeg-Builds/master/README.md)] | niskie | Ubuntu 26.04 albo Fedora 44 z repo; sprawdź `ffmpeg -encoders \| grep libx264` (w Fedorze potrzebny pełny ffmpeg z RPM Fusion; `ffmpeg-free` nie ma x264) |
+| **Sterownik RX 9060 XT (RDNA4)** | Mesa ≥ 25.0 i jądro ≥ 6.12–6.14 (źródła się różnią). Ubuntu 26.04: jądro 7.0, Mesa 26.0. Fedora 44: jądro 7.0.x, Mesa 26. [Ź [Ubuntu 26.04](https://documentation.ubuntu.com/release-notes/26.04/summary-for-lts-users/)] | niskie | **Uwaga:** jądro 7.0.12 / Ubuntu 7.0.0-28.28 ma regresję amdgpu (głównie obliczenia, do 42× wolniej), poprawioną w 7.0.13 [Ź [Ubuntu Discourse](https://discourse.ubuntu.com/t/amdgpu-performance-regression-in-kernel-7-0-0-28-28/85237)]. Mesa 25.1.2 miała crash na RDNA4 (poprawione w 25.1.3). Używaj aktualnych wersji. |
+| **WebGL w headless Chrome (AMD)** | Docs Chromium: `--enable-gpu`; bez X działa `--use-angle=vulkan` „na niektórych konfiguracjach” [Ź [Chromium](https://raw.githubusercontent.com/chromium/chromium/main/docs/gpu/using-gpu-hardware-in-headless-chrome.md)]. Remotion: `angle-egl` = `--use-gl=angle --use-angle=gl-egl`, `vulkan` = `--use-angle=vulkan --use-vulkan=native …` [Ź [open-browser.ts](https://raw.githubusercontent.com/remotion-dev/remotion/main/packages/renderer/src/open-browser.ts)]. Nie znalazłem zgłoszeń problemów specyficznych dla radeonsi/RADV. | **średnie, ale już przetestowane na Decku** (ten sam stos Mesa) | Przenieś flagi z Decka 1:1 i sprawdź nazwę renderera. Dla pewności testuj z sesją graficzną (zmienna `DISPLAY`/Wayland) i bez niej. |
+| **WebGL na NVIDIA (gdybyś wybrał RTX)** | Błąd `--use-gl=egl` na NVIDIA zamknięty jako „not planned” [Ź [#9555](https://github.com/puppeteer/puppeteer/issues/9555)]. Programista Chromium radzi unikać `--use-gl` [Ź [graphics-dev](https://groups.google.com/a/chromium.org/g/graphics-dev/c/0MTELvMrOoE)]. Błędy EGL_BAD_ATTRIBUTE w Chromium 140+ pod Waylandem [Ź [NVIDIA forum](https://forums.developer.nvidia.com/t/egl-bad-attribute-with-chromium-based-browsers/343944)]. | **średnie/wysokie** | główny powód wyboru AMD |
+| **Limit kontekstów WebGL** | 16 na **proces renderera** (`max_active_webgl_contexts = 16u`), można zmienić flagą `--max-active-webgl-contexts=N` [Ź [źródło Chromium](https://github.com/chromium/chromium/blob/main/content/renderer/webgraphicscontext3d_provider_impl.cc)]. Każdy worker to osobna przeglądarka, więc ma własne 16. Limitu dla całego GPU nie znalazłem; praktycznym sufitem jest VRAM. | niskie | 16 GB VRAM; przy 12–16 workerach obserwuj `amdgpu_top` |
+| **Python 3.12** | Koła cp312 dla Linux x86_64 i macOS arm64 są dla: numba 0.68.1, numpy 2.5.5, scipy 1.18.1, soxr, soundfile, pillow, fonttools, onnxruntime 1.32.0, ctranslate2 4.9.1; czysto pythonowe: kokoro-onnx 0.6.1, faster-whisper 1.2.1 [Ź PyPI JSON, sprawdzone dziś] | niskie | numba wymaga numpy < 2.6; onnxruntime na macOS wymaga macOS 14+; `uv` dociąga własnego Pythona niezależnie od dystrybucji |
+| **Whisper szybciej** | `cpu_threads=0` daje efektywnie **4 wątki** (CTranslate2: `min(4, rdzenie)`, chyba że ustawiono `OMP_NUM_THREADS`). `BatchedInferencePipeline` jest dostępne od 1.1.0 [Ź [transcribe.py](https://raw.githubusercontent.com/SYSTRAN/faster-whisper/master/faster_whisper/transcribe.py)] | brak | **Bez zmiany kodu:** `OMP_NUM_THREADS=16 python transkrybuj.py …` |
+| **CUDA (opcja NVIDIA)** | CTranslate2 4.x: CUDA 12; od 4.6.3 cuDNN opcjonalny; RTX 50 (sm_120) w oficjalnych buildach od **4.9.1** [Ź [CHANGELOG](https://raw.githubusercontent.com/OpenNMT/CTranslate2/master/CHANGELOG.md)] | niskie | ctranslate2 ≥ 4.9.1 |
+| **Kodowanie sprzętowe AMD** | VAAPI na RX 9060 XT (Mesa 26.1): HEVC, HEVC10 i AV1 kodowanie potwierdzone [Ź [HandBrake #7906](https://github.com/HandBrake/HandBrake/issues/7906)]. **H.264 na RDNA4 niepotwierdzone** (zgłoszenia braku profilu [Ź [Sunshine #4464](https://github.com/LizardByte/Sunshine/issues/4464)]); Fedora usuwa H.264/HEVC z Mesy (potrzebne `mesa-va-drivers-freeworld`). Brak niezależnych testów VMAF RDNA4 vs NVENC vs x264. | średnie (tylko dla opcji 6.2c) | `vainfo \| grep -i enc` po zakupie; do YouTube użyj HEVC/AV1 |
+| **VS Code Flatpak** | piaskownica, terminal widzi środowisko Flatpaka | średnie | natywny pakiet `.deb`/`.rpm` |
+
+**Czego nie udało się zweryfikować:**
+- wyników x264 Bosphorus 1080p dla Decka, 9950X, 285K i Threadrippera (strona OpenBenchmarking była zablokowana; skalowanie oparłem na R23, sprawdzonym na 2 parach x264),
+- Speedometer 3 dla Decka i desktopów x86,
+- dokładnego spadku wydajności 9950X przy 105 W,
+- testów VMAF kodera sprzętowego RDNA4,
+- cen otwartych bezpośrednio na stronach sklepów (są tylko z wyników wyszukiwarki).
 
 ### 7.3 Plan weryfikacji na nowym sprzęcie
 
